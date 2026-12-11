@@ -4,6 +4,10 @@
 #include <fixtures_resources.h>
 #include "backend.h"
 #include "timeline.h"
+#ifdef _WIN32
+#include "frame_presenter.h"
+#include <huxerui/windows/external_texture.h>
+#endif
 
 #include <algorithm>
 #include <atomic>
@@ -424,6 +428,12 @@ void PresentationTest() {
   Advance(ui, 10);
   auto textures = Textures();
   Require(textures.size() == 2 && textures[0] != textures[1], "Players must own independent textures");
+#ifdef _WIN32
+  for (const auto& texture : textures) {
+    const auto gpu_texture = std::dynamic_pointer_cast<windows::D3D11Texture>(texture);
+    Require(gpu_texture && gpu_texture->AcquireFrame(), "Windows players must publish D3D11 frames");
+  }
+#endif
   Require(textures[0]->Revision() > 0 && textures[1]->Revision() > 0, "Frames must be published");
   auto first_revision = textures[0]->Revision();
   const auto still_revision = textures[1]->Revision();
@@ -458,6 +468,19 @@ void PresentationTest() {
   Advance(ui, 5);
 }
 
+#ifdef _WIN32
+std::uint64_t Hash(const Bitmap& buffer) {
+  std::uint64_t hash = 1469598103934665603ULL;
+  for (const auto byte : buffer.Pixels()) hash = (hash ^ std::to_integer<unsigned>(byte)) * 1099511628211ULL;
+  return hash;
+}
+
+std::uint32_t Pixel(const Bitmap& buffer, int x, int y) {
+  const auto rgba = buffer.Pixels().subspan((std::size_t(y) * buffer.PixelWidth() + x) * 4, 4);
+  const auto channel = [&](int i) { return std::to_integer<std::uint32_t>(rgba[i]); };
+  return (channel(3) << 24) | (channel(0) << 16) | (channel(1) << 8) | channel(2);
+}
+#else
 std::uint64_t Hash(const engine::PixelBuffer& buffer) {
   std::uint64_t hash = 1469598103934665603ULL;
   for (const auto word : buffer->Pixels()) {
@@ -470,6 +493,7 @@ std::uint32_t Pixel(const engine::PixelBuffer& buffer, int x, int y) {
   const auto rgba = buffer->Pixels()[std::size_t(y) * buffer->width + x];
   return (rgba & 0xff00ff00) | ((rgba & 255) << 16) | ((rgba >> 16) & 255);
 }
+#endif
 
 void RasterTest() {
   std::shared_ptr<engine::Backend> backend;
@@ -491,6 +515,9 @@ void RasterTest() {
   });
   Await(ui, [&] { return loaded.has_value(); });
   Require(!loaded->failure && loaded->metadata.frames == 60, "Raster fixture load");
+#ifdef _WIN32
+  auto presenter = engine::CreateFramePresenter(loaded->metadata.size);
+#endif
   auto render = [&](std::uint32_t frame, std::uint32_t width = 100, std::uint32_t height = 100,
                     engine::PixelAlpha alpha = engine::PixelAlpha::Straight) {
     std::optional<engine::RenderResult> output;
@@ -499,9 +526,22 @@ void RasterTest() {
       output = result;
     });
     Await(ui, [&] { return output.has_value(); });
-    Require(!output->failure, "Raster render failed");
-    Require(output->pixels->alpha == alpha, "Raster alpha representation mismatch");
-    return output->pixels;
+    if (output->failure) throw std::runtime_error(output->failure->message);
+#ifdef _WIN32
+    presenter->Publish(output->frame);
+    const auto texture = std::dynamic_pointer_cast<windows::D3D11Texture>(presenter->Texture());
+    const auto published = texture->AcquireFrame();
+    Require(published && published->Alpha() == windows::D3D11Texture::Alpha::Premultiplied,
+            "D3D11 frame alpha mismatch");
+    std::optional<Bitmap> snapshot;
+    tasks.Launch([&]() -> Task<void> { snapshot = co_await texture->SnapshotAsync(); });
+    Await(ui, [&] { return snapshot.has_value(); });
+    Require(snapshot->PixelWidth() == width && snapshot->PixelHeight() == height, "D3D11 frame size mismatch");
+    return *snapshot;
+#else
+    Require(output->frame->alpha == alpha, "Raster alpha representation mismatch");
+    return output->frame;
+#endif
   };
   const auto first = render(0);
   const auto first_hash = Hash(first);
@@ -524,14 +564,26 @@ void RasterTest() {
   const auto fill = translucent.find(opacity);
   Require(fill != std::string::npos, "Missing fixture fill opacity");
   translucent.replace(fill, opacity.size(), "\"o\":{\"a\":0,\"k\":50},\"r\":1,\"nm\":\"Red\"");
+#ifdef _WIN32
+  const auto position = translucent.find("[20,50,0]");
+  Require(position != std::string::npos, "Missing fixture position");
+  translucent.replace(position, 9, "[20,30,0]");
+#endif
   loaded.reset();
   backend->Load(id, Asset(translucent), alive, tasks, [&](auto result) { loaded = result; });
   Await(ui, [&] { return loaded.has_value(); });
   Require(!loaded->failure, "Translucent fixture load");
+#ifdef _WIN32
+  const auto half = render(0);
+  const auto rgba = Pixel(half, 20, 30);
+  Require(Pixel(half, 20, 70) == 0, "D3D11 output must preserve the top-down orientation");
+#else
   const auto rgba = Pixel(render(0), 20, 50);
+#endif
   Require((rgba >> 24) >= 127 && (rgba >> 24) <= 128 && ((rgba >> 16) & 255) >= 253 &&
           ((rgba >> 8) & 255) >= 126 && ((rgba >> 8) & 255) <= 129 && (rgba & 255) >= 62 && (rgba & 255) <= 65,
-          "CPU frames must preserve straight-alpha colors");
+          "Readback must preserve straight-alpha colors");
+#ifndef _WIN32
   const auto premultiplied = render(0, 100, 100, engine::PixelAlpha::Premultiplied);
   const auto premultiplied_rgba = Pixel(premultiplied, 20, 50);
   Require((premultiplied_rgba >> 24) >= 127 && (premultiplied_rgba >> 24) <= 128 &&
@@ -541,6 +593,7 @@ void RasterTest() {
           "Premultiplied output must retain alpha and multiply each color channel exactly once");
   Require(Pixel(premultiplied, 50, 50) == 0, "Premultiplied output must preserve transparent pixels");
   Require(Pixel(render(0), 20, 50) == rgba, "Switching back to straight alpha must restore original colors");
+#endif
   const std::string half_opacity = "\"o\":{\"a\":0,\"k\":50},\"r\":1,\"nm\":\"Red\"";
   translucent.replace(translucent.find(half_opacity), half_opacity.size(),
       "\"o\":{\"a\":0,\"k\":0},\"r\":1,\"nm\":\"Red\"");
@@ -548,11 +601,17 @@ void RasterTest() {
   backend->Load(id, Asset(translucent), alive, tasks, [&](auto result) { loaded = result; });
   Await(ui, [&] { return loaded.has_value(); });
   Require(!loaded->failure, "Transparent fixture load");
+#ifdef _WIN32
+  const auto empty = render(0, 200, 100);
+  Require(std::ranges::all_of(empty.Pixels(), [](auto byte) { return byte == std::byte{}; }),
+          "D3D11 drawing must clear transparent frames");
+#else
   for (const auto alpha : {engine::PixelAlpha::Straight, engine::PixelAlpha::Premultiplied}) {
     const auto empty = render(0, 200, 100, alpha);
     Require(std::ranges::all_of(empty->Pixels(), [](auto pixel) { return pixel == 0; }),
         "Drawing must initialize every pixel, including the transparent border");
   }
+#endif
   *alive = false;
   backend->Release(id);
   backend.reset();

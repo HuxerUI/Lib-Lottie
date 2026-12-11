@@ -28,8 +28,8 @@ path = "modules/lottie.cppm"
 
 [build]
 sources              = []
-include_dirs         = ["include", "src"]
-private_include_dirs = ["src"]
+include_dirs         = ["include", "src", "platform/windows"]
+private_include_dirs = ["src", "platform/windows"]
 
 [target.'cfg(all(os = "linux", not(env = "android")))'.build]
 sources = [
@@ -52,9 +52,13 @@ frameworks = ["CoreVideo"]
 [target.windows.build]
 sources = [
     "platform/native/work_queue.cpp",
-    "platform/desktop/frame_presenter.cpp",
+    "platform/windows/frame_presenter.cpp",
+    "platform/windows/gpu_renderer.cpp",
 ]
-defines = ["NOMINMAX"]
+defines = ["NOMINMAX", "WIN32_LEAN_AND_MEAN"]
+
+[target.windows.runtime]
+libraries = ["d3d11", "opengl32", "gdi32", "user32"]
 
 [target.'cfg(env = "android")'.build]
 sources = [

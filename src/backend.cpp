@@ -1,5 +1,8 @@
 #include "backend.h"
 #include "work_queue.h"
+#ifdef _WIN32
+#include "gpu_renderer.h"
+#endif
 
 #include <thorvg.h>
 #include <algorithm>
@@ -24,8 +27,7 @@ public:
       throw std::runtime_error("Lottie JSON is empty or too large");
     }
     animation_.reset(tvg::Animation::gen());
-    canvas_.reset(tvg::SwCanvas::gen());
-    if (!animation_ || !canvas_) throw std::runtime_error("Cannot allocate ThorVG animation");
+    if (!animation_) throw std::runtime_error("Cannot allocate ThorVG animation");
     auto* picture = animation_->picture();
     Check(picture->load(json.data(), static_cast<std::uint32_t>(json.size()), "lottie", nullptr, true), "Load JSON");
     Check(picture->size(&metadata.size.width, &metadata.size.height), "Read size");
@@ -38,42 +40,89 @@ public:
       throw std::runtime_error("Lottie has invalid duration, frame count, or dimensions");
     }
     metadata.frames = static_cast<std::uint32_t>(frames);
-    Check(canvas_->add(picture), "Attach picture");
+#ifndef _WIN32
+    canvas_.reset(tvg::SwCanvas::gen());
+    AttachPicture();
+#endif
   }
 
-  PixelBuffer Render(const RenderRequest& request) {
+  FrameBuffer Render(const RenderRequest& request
+#ifdef _WIN32
+                     , std::unique_ptr<GpuContext>& context
+#endif
+  ) {
     if (!request.width || !request.height || request.width > 2048 || request.height > 2048) {
       throw std::invalid_argument("Lottie raster dimensions must be in [1, 2048]");
     }
+#ifdef _WIN32
+    if (!context) context = std::make_unique<GpuContext>();
+    if (!canvas_) {
+      canvas_.reset(tvg::GlCanvas::gen());
+      AttachPicture();
+    }
+    if (width_ != request.width || height_ != request.height) {
+      auto target = std::make_unique<GpuTarget>(*context, request.width, request.height);
+      target->Bind(*canvas_);
+      Fit(request);
+      target_ = std::move(target);
+      width_ = request.width;
+      height_ = request.height;
+    }
+    Draw(request.frame);
+    return target_->CopyToD3D11();
+#else
     // draw(true) clears the complete target; value-initializing these pixels would clear them twice.
     auto pixels = std::make_unique_for_overwrite<std::uint32_t[]>(std::size_t(request.width) * request.height);
-    auto* picture = animation_->picture();
-    const float scale = std::min(request.width / metadata.size.width, request.height / metadata.size.height);
-    const tvg::Matrix matrix{scale, 0, (request.width - metadata.size.width * scale) * 0.5F,
-                             0, scale, (request.height - metadata.size.height * scale) * 0.5F,
-                             0, 0, 1};
-    Check(picture->transform(matrix), "Fit picture");
+    Fit(request);
     const auto colorspace = request.alpha == PixelAlpha::Premultiplied
         ? tvg::ColorSpace::ABGR8888 : tvg::ColorSpace::ABGR8888S;
     Check(canvas_->target(pixels.get(), request.width, request.width, request.height, colorspace), "Set target");
-    const auto result = animation_->frame(static_cast<float>(std::min(request.frame, metadata.frames - 1)));
-    if (result != tvg::Result::InsufficientCondition) Check(result, "Seek");
-    Check(canvas_->update(), "Update");
-    Check(canvas_->draw(true), "Draw");
-    Check(canvas_->sync(), "Synchronize");
+    Draw(request.frame);
     return std::make_shared<PixelFrame>(PixelFrame{request.width, request.height, std::move(pixels), request.alpha});
+#endif
   }
 
   LottieMetadata metadata;
 
 private:
+  void AttachPicture() {
+    if (!canvas_) throw std::runtime_error("Cannot allocate the ThorVG rendering canvas");
+    Check(canvas_->add(animation_->picture()), "Attach picture");
+  }
+
+  void Fit(const RenderRequest& request) {
+    const float scale = std::min(request.width / metadata.size.width, request.height / metadata.size.height);
+    const tvg::Matrix matrix{scale, 0, (request.width - metadata.size.width * scale) * 0.5F,
+                             0, scale, (request.height - metadata.size.height * scale) * 0.5F,
+                             0, 0, 1};
+    Check(animation_->picture()->transform(matrix), "Fit picture");
+  }
+
+  void Draw(std::uint32_t frame) {
+    const auto result = animation_->frame(static_cast<float>(std::min(frame, metadata.frames - 1)));
+    if (result != tvg::Result::InsufficientCondition) Check(result, "Seek");
+    Check(canvas_->update(), "Update");
+    Check(canvas_->draw(true), "Draw");
+    Check(canvas_->sync(), "Synchronize");
+  }
+
   std::unique_ptr<tvg::Animation> animation_;
+#ifdef _WIN32
+  std::uint32_t width_ = 0;
+  std::uint32_t height_ = 0;
+  std::unique_ptr<GpuTarget> target_;
+  std::unique_ptr<tvg::GlCanvas> canvas_;
+#else
   std::unique_ptr<tvg::SwCanvas> canvas_;
+#endif
 };
 
 } // namespace
 
 struct Backend::Impl {
+#ifdef _WIN32
+  std::unique_ptr<GpuContext> graphics;
+#endif
   std::unordered_map<std::uint64_t, std::unique_ptr<Animation>> animations;
   std::string initialization_error;
   bool initialized = false;
@@ -85,6 +134,9 @@ struct Backend::Impl {
       [this] {
         animations.clear();
         if (initialized) tvg::Initializer::term();
+#ifdef _WIN32
+        graphics.reset();
+#endif
       }};
 };
 
@@ -133,7 +185,11 @@ void Backend::Render(std::uint64_t id, RenderRequest request, std::shared_ptr<st
     try {
       const auto found = impl->animations.find(id);
       if (found == impl->animations.end()) throw std::runtime_error("Lottie animation is no longer loaded");
-      result.pixels = found->second->Render(request);
+#ifdef _WIN32
+      result.frame = found->second->Render(request, impl->graphics);
+#else
+      result.frame = found->second->Render(request);
+#endif
     } catch (const std::exception& error) {
       result.failure = LottieError{LottieError::Stage::Render, error.what()};
     }

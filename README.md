@@ -8,7 +8,9 @@ A Lottie animation library for HuxerUI, powered by ThorVG. Supports asynchronous
 - A C++20 compiler and the HuxerUI toolchain for the target platform
 - CMake 3.20 or later, Git, and a compatible build tool such as Ninja
 
-Supports macOS, iOS, Android, Windows, Linux, and Web through the same ThorVG CPU renderer. ThorVG is fetched at a pinned revision and built with the application's CMake toolchain; Meson is not required.
+Windows uses ThorVG's OpenGL renderer and publishes D3D11 textures without reading frames back to CPU memory. This requires Windows 10 or later and a hardware adapter that supports OpenGL 3.3 and `WGL_NV_DX_interop2`. The OpenGL and HuxerUI window renderers must use the same adapter. Graphics initialization and publication failures report `LottieError::Stage::Render`.
+
+macOS, iOS, Android, Linux, and Web use ThorVG's CPU renderer. ThorVG is fetched at a pinned revision and built with the application's CMake toolchain; Meson is not required.
 
 Web requires a browser with WebCodecs `VideoFrame` support in a secure context, such as HTTPS or localhost. File sources use HuxerUI's virtual filesystem on Web.
 
@@ -129,7 +131,7 @@ Replace `<platform>` with `macos`, `ios`, `android`, `windows`, `linux`, or `web
 
 ## Tests
 
-The desktop tests require the HuxerUI SDK testing component:
+The desktop tests require the HuxerUI SDK testing component. On Windows they also require the GPU configuration described above:
 
 ```sh
 cmake -S . -B build/tests -G Ninja \

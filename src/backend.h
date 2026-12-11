@@ -8,10 +8,24 @@
 #include <optional>
 #include <span>
 
+#ifdef _WIN32
+#include <mutex>
+struct ID3D11Texture2D;
+#endif
+
 namespace huxerui::lottie::detail {
 
 enum class PixelAlpha { Straight, Premultiplied };
 
+#ifdef _WIN32
+struct GpuFrame {
+  // The player waits for the UI to publish or discard this frame before reusing the source texture.
+  std::shared_ptr<ID3D11Texture2D> texture;
+  std::shared_ptr<std::mutex> device_mutex;
+};
+
+using FrameBuffer = std::shared_ptr<const GpuFrame>;
+#else
 /// Immutable RGBA pixels, stored as 0xAABBGGRR words with the top row first.
 struct PixelFrame {
   std::uint32_t width;
@@ -25,6 +39,9 @@ struct PixelFrame {
 };
 
 using PixelBuffer = std::shared_ptr<const PixelFrame>;
+using FrameBuffer = PixelBuffer;
+#endif
+
 using LoadSource = std::variant<RawAsset, File>;
 
 struct LoadResult {
@@ -43,7 +60,7 @@ struct RenderRequest {
 
 struct RenderResult {
   RenderRequest request;
-  PixelBuffer pixels;
+  FrameBuffer frame;
   std::optional<LottieError> failure;
 };
 

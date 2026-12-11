@@ -6,7 +6,7 @@ if (POLICY CMP0135)
 endif ()
 include(FetchContent)
 
-# The pinned CPU/Lottie subset builds with the consuming project's compiler and toolchain.
+# The pinned ThorVG subset builds with the consuming project's compiler and toolchain.
 FetchContent_Declare(lottie_tvg
     URL "https://codeload.github.com/thorvg/thorvg/tar.gz/589bc4120f2097fb1b135e552c2ef39f6581612b"
     URL_HASH SHA256=2380c7f1c00ee189b0f28a78a00112c3b290305e6a321641dd527977e9ef6fa3
@@ -23,15 +23,21 @@ check_cxx_source_compiles("
     #include <arm_neon.h>
     int main() { return vgetq_lane_u32(vdupq_n_u32(0), 0); }
 " LOTTIE_THORVG_NEON)
-configure_file("${CMAKE_CURRENT_LIST_DIR}/../thorvg_config.h.in" "${LOTTIE_THORVG_CONFIG_DIR}/config.h")
-
 set(LOTTIE_THORVG_DIRECTORIES
     common
     renderer
-    renderer/cpu_engine
     loaders/raw
     loaders/lottie
 )
+if (WIN32)
+    set(THORVG_GL_ENGINE_SUPPORT ON)
+    list(APPEND LOTTIE_THORVG_DIRECTORIES renderer/gpu_engine renderer/gpu_engine/gl)
+else ()
+    set(THORVG_CPU_ENGINE_SUPPORT ON)
+    list(APPEND LOTTIE_THORVG_DIRECTORIES renderer/cpu_engine)
+endif ()
+configure_file("${CMAKE_CURRENT_LIST_DIR}/../thorvg_config.h.in" "${LOTTIE_THORVG_CONFIG_DIR}/config.h")
+
 set(LOTTIE_THORVG_SOURCES)
 set(LOTTIE_THORVG_INCLUDES)
 foreach (directory IN LISTS LOTTIE_THORVG_DIRECTORIES)
@@ -62,7 +68,7 @@ if (LOTTIE_THORVG_OPTIMIZE)
     endif ()
 endif ()
 if (WIN32)
-    target_compile_definitions(lottie_thorvg PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+    target_compile_definitions(lottie_thorvg PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN THORVG_GL_TARGET_GL=1)
 endif ()
 target_include_directories(lottie_thorvg
     PUBLIC "${lottie_tvg_SOURCE_DIR}/inc"

@@ -167,7 +167,7 @@ private:
         return;
       }
       try {
-        presenter_->Publish(result.pixels);
+        presenter_->Publish(result.frame);
       } catch (const std::exception& error) {
         failed_ = true;
         player_->events.Emit<LottieEvents::Failed>(LottieError{LottieError::Stage::Render, error.what()});
