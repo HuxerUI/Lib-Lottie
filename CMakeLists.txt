@@ -11,9 +11,6 @@ endif ()
 project(lib_lottie VERSION 0.1.0 LANGUAGES NONE)
 
 include("${CMAKE_CURRENT_SOURCE_DIR}/HuxerUIProject.cmake")
-if (HUXERUI_PROJECT_PLAN_ONLY)
-    return()
-endif ()
 
 file(GLOB_RECURSE LIBRARY_SOURCE_FILES CONFIGURE_DEPENDS
         "${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp"
@@ -25,43 +22,35 @@ if (EMSCRIPTEN)
             "${CMAKE_CURRENT_SOURCE_DIR}/platform/web/work_queue.cpp"
             "${CMAKE_CURRENT_SOURCE_DIR}/platform/web/frame_presenter.cpp"
     )
-else ()
-    list(APPEND LIBRARY_SOURCE_FILES "${CMAKE_CURRENT_SOURCE_DIR}/platform/native/work_queue.cpp")
-    if (APPLE)
-        list(APPEND LIBRARY_SOURCE_FILES "${CMAKE_CURRENT_SOURCE_DIR}/platform/apple/frame_presenter.cpp")
-    elseif (ANDROID)
-        list(APPEND LIBRARY_SOURCE_FILES "${CMAKE_CURRENT_SOURCE_DIR}/platform/android/src/main/cpp/frame_presenter.cpp")
-    elseif (WIN32)
-        list(APPEND LIBRARY_SOURCE_FILES
-                "${CMAKE_CURRENT_SOURCE_DIR}/platform/windows/frame_presenter.cpp"
-                "${CMAKE_CURRENT_SOURCE_DIR}/platform/windows/gpu_renderer.cpp"
-        )
-    elseif (CMAKE_SYSTEM_NAME STREQUAL "Linux")
-        list(APPEND LIBRARY_SOURCE_FILES "${CMAKE_CURRENT_SOURCE_DIR}/platform/desktop/frame_presenter.cpp")
-    else ()
-        message(FATAL_ERROR "Lib-Lottie has no frame presenter for ${CMAKE_SYSTEM_NAME}")
-    endif ()
+elseif (ANDROID)
+    list(APPEND LIBRARY_SOURCE_FILES "${CMAKE_CURRENT_SOURCE_DIR}/platform/android/src/main/cpp/frame_presenter.cpp")
+elseif (WIN32)
+    list(APPEND LIBRARY_SOURCE_FILES
+            "${CMAKE_CURRENT_SOURCE_DIR}/platform/windows/frame_presenter.cpp"
+            "${CMAKE_CURRENT_SOURCE_DIR}/platform/windows/gpu_renderer.cpp"
+    )
+elseif (NOT APPLE AND NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    message(FATAL_ERROR "Lib-Lottie has no frame presenter for ${CMAKE_SYSTEM_NAME}")
 endif ()
 
 huxerui_add_library(huxerui_lottie
         SOURCES
             ${LIBRARY_SOURCE_FILES}
-        RESOURCES
-            resources
-        RESOURCE_NAMESPACE
-            huxerui_lottie
+        PUBLIC_INCLUDES
+            "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>"
+            "$<INSTALL_INTERFACE:include>"
 )
 
 add_library(HuxerUI::Lottie ALIAS huxerui_lottie)
 
+huxerui_add_resources(huxerui_lottie
+        ROOT resources
+        NAMESPACE huxerui_lottie
+)
+
 if (HUXERUI_LIBRARY_GRAPH_ONLY)
     return()
 endif ()
-
-target_include_directories(huxerui_lottie PUBLIC
-        "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>"
-        "$<INSTALL_INTERFACE:include>"
-)
 
 add_subdirectory(cmake/thorvg "${CMAKE_BINARY_DIR}/lottie-thorvg")
 target_include_directories(huxerui_lottie PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")

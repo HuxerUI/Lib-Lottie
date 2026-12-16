@@ -1,3 +1,5 @@
+#if !defined(__EMSCRIPTEN__)
+
 #include "work_queue.h"
 
 #include <condition_variable>
@@ -54,3 +56,5 @@ void WorkQueue::Submit(std::function<void()> job) {
 }
 
 } // namespace huxerui::lottie::detail
+
+#endif

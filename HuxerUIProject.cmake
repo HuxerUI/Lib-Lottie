@@ -23,6 +23,10 @@ endif ()
 
 if (NOT HUXERUI_LIBRARY_GRAPH_ONLY)
     enable_language(CXX)
+    if ((APPLE AND NOT IOS AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/platform/macos/src")
+            OR (IOS AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/platform/ios/src"))
+        enable_language(OBJCXX)
+    endif ()
 endif ()
 
 if (NOT TARGET HuxerUI::huxerui AND NOT TARGET HuxerUI::huxerui_static)

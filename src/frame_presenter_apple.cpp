@@ -1,3 +1,5 @@
+#if defined(__APPLE__)
+
 #include "frame_presenter.h"
 
 #include <TargetConditionals.h>
@@ -63,3 +65,5 @@ void InstallFramePresentation(ApplicationContext&) {}
 std::unique_ptr<FramePresenter> CreateFramePresenter(Size size) { return std::make_unique<ApplePresenter>(size); }
 
 } // namespace huxerui::lottie::detail
+
+#endif

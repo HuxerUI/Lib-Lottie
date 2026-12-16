@@ -1,3 +1,5 @@
+#if defined(__linux__) && !defined(__ANDROID__)
+
 #include "frame_presenter.h"
 
 #include <huxerui/linux/external_texture.h>
@@ -35,3 +37,5 @@ void InstallFramePresentation(ApplicationContext&) {}
 std::unique_ptr<FramePresenter> CreateFramePresenter(Size size) { return std::make_unique<LinuxPresenter>(size); }
 
 } // namespace huxerui::lottie::detail
+
+#endif
