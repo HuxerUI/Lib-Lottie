@@ -2,6 +2,13 @@
 
 A Lottie animation library for HuxerUI, powered by ThorVG. Supports asynchronous loading, playback control, and progress seeking.
 
+## Showcase
+
+![A train crosses a viaduct at sunset, pauses, rewinds with the slider, and resumes from the selected position](docs/showcase/alpine-express.webp)
+
+In **Alpine Express**, nearby trees sweep past the train while the mountains drift slowly behind it.
+Pause playback and drag the slider backward to see every layer follow the same timeline.
+
 ## Requirements
 
 - HuxerUI SDK 0.4.0
@@ -119,7 +126,11 @@ The library supports vector keyframe Lottie JSON. Expressions, external images, 
 
 ## Example
 
-The [preview application](examples/preview) demonstrates playback, replay, looping, seeking, and source switching. Set `HUXERUI_HOME` to your installed SDK directory, then run from the preview directory:
+The [preview application](examples/preview) opens with [Alpine Express](examples/preview/resources/raw/alpine_express.json).
+The scene and slider share a playhead driven by the clip duration. Drag to pause and seek, then press **Play** to
+resume. **Next clip** cycles through Alpine Express, Orbit, and Bloom.
+
+Set `HUXERUI_HOME` to your installed SDK directory, then run from the preview directory:
 
 ```sh
 cd examples/preview
