@@ -405,9 +405,9 @@ void PresentationTest() {
   int loaded = 0;
   int errors = 0;
   root = [&] {
-    auto theme = FlatLightThemeSpec();
+    auto theme = HuxerLightThemeSpec();
     theme.motion.reduced_motion = reduced;
-    return FlatTheme(theme, Row {
+    return HuxerTheme(theme, Row {
       motion::Lottie(asset, control)
           .On<motion::LottieEvents::Loaded>([&](const motion::LottieMetadata&) { ++loaded; })
           .On<motion::LottieEvents::Failed>([&](const motion::LottieError&) { ++errors; })
