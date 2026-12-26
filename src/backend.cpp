@@ -1,6 +1,6 @@
 #include "backend.h"
 #include "work_queue.h"
-#ifdef _WIN32
+#ifdef HUXERUI_LOTTIE_WINDOWS_GPU
 #include "gpu_renderer.h"
 #endif
 
@@ -40,21 +40,21 @@ public:
       throw std::runtime_error("Lottie has invalid duration, frame count, or dimensions");
     }
     metadata.frames = static_cast<std::uint32_t>(frames);
-#ifndef _WIN32
+#ifndef HUXERUI_LOTTIE_WINDOWS_GPU
     canvas_.reset(tvg::SwCanvas::gen());
     AttachPicture();
 #endif
   }
 
   FrameBuffer Render(const RenderRequest& request
-#ifdef _WIN32
+#ifdef HUXERUI_LOTTIE_WINDOWS_GPU
                      , std::unique_ptr<GpuContext>& context
 #endif
   ) {
     if (!request.width || !request.height || request.width > 2048 || request.height > 2048) {
       throw std::invalid_argument("Lottie raster dimensions must be in [1, 2048]");
     }
-#ifdef _WIN32
+#ifdef HUXERUI_LOTTIE_WINDOWS_GPU
     if (!context) context = std::make_unique<GpuContext>();
     if (!canvas_) {
       canvas_.reset(tvg::GlCanvas::gen());
@@ -107,7 +107,7 @@ private:
   }
 
   std::unique_ptr<tvg::Animation> animation_;
-#ifdef _WIN32
+#ifdef HUXERUI_LOTTIE_WINDOWS_GPU
   std::uint32_t width_ = 0;
   std::uint32_t height_ = 0;
   std::unique_ptr<GpuTarget> target_;
@@ -120,7 +120,7 @@ private:
 } // namespace
 
 struct Backend::Impl {
-#ifdef _WIN32
+#ifdef HUXERUI_LOTTIE_WINDOWS_GPU
   std::unique_ptr<GpuContext> graphics;
 #endif
   std::unordered_map<std::uint64_t, std::unique_ptr<Animation>> animations;
@@ -134,7 +134,7 @@ struct Backend::Impl {
       [this] {
         animations.clear();
         if (initialized) tvg::Initializer::term();
-#ifdef _WIN32
+#ifdef HUXERUI_LOTTIE_WINDOWS_GPU
         graphics.reset();
 #endif
       }};
@@ -185,7 +185,7 @@ void Backend::Render(std::uint64_t id, RenderRequest request, std::shared_ptr<st
     try {
       const auto found = impl->animations.find(id);
       if (found == impl->animations.end()) throw std::runtime_error("Lottie animation is no longer loaded");
-#ifdef _WIN32
+#ifdef HUXERUI_LOTTIE_WINDOWS_GPU
       result.frame = found->second->Render(request, impl->graphics);
 #else
       result.frame = found->second->Render(request);

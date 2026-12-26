@@ -8,7 +8,8 @@
 #include <optional>
 #include <span>
 
-#ifdef _WIN32
+#if defined(_WIN32) && !defined(HUXERUI_LOTTIE_WINDOWS_CPU)
+#define HUXERUI_LOTTIE_WINDOWS_GPU 1
 #include <mutex>
 struct ID3D11Texture2D;
 #endif
@@ -17,7 +18,7 @@ namespace huxerui::lottie::detail {
 
 enum class PixelAlpha { Straight, Premultiplied };
 
-#ifdef _WIN32
+#ifdef HUXERUI_LOTTIE_WINDOWS_GPU
 struct GpuFrame {
   // The player waits for the UI to publish or discard this frame before reusing the source texture.
   std::shared_ptr<ID3D11Texture2D> texture;

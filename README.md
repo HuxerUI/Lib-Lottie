@@ -15,7 +15,9 @@ Pause playback and drag the slider backward to see every layer follow the same t
 - A C++20 compiler and the HuxerUI toolchain for the target platform
 - CMake 3.20 or later, Git, and a compatible build tool such as Ninja
 
-Windows uses ThorVG's OpenGL renderer and publishes D3D11 textures without reading frames back to CPU memory. This requires Windows 10 or later and a hardware adapter that supports OpenGL 3.3 and `WGL_NV_DX_interop2`. The OpenGL and HuxerUI window renderers must use the same adapter. Graphics initialization and publication failures report `LottieError::Stage::Render`.
+On Windows, mcpp builds use the CPU renderer from `compat.thorvg` and publish RGBA frames through `windows::PixelTexture`.
+
+The Windows CMake build uses ThorVG's OpenGL renderer and publishes D3D11 textures without reading frames back to CPU memory. This requires Windows 10 or later and a hardware adapter that supports OpenGL 3.3 and `WGL_NV_DX_interop2`. The OpenGL and HuxerUI window renderers must use the same adapter. Graphics initialization and publication failures report `LottieError::Stage::Render`.
 
 macOS, iOS, Android, Linux, and Web use ThorVG's CPU renderer. ThorVG is fetched at a pinned revision and built with the application's CMake toolchain; Meson is not required.
 

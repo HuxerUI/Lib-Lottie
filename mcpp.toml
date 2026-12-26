@@ -1,7 +1,7 @@
 [package]
 namespace   = "huxerui"
 name        = "lottie"
-version     = "0.1.1"
+version     = "0.1.2"
 standard    = "c++23"
 description = "Lottie vector animation component for HuxerUI backed by ThorVG"
 license     = "MIT"
@@ -28,8 +28,8 @@ path = "modules/lottie.cppm"
 
 [build]
 sources              = []
-include_dirs         = ["include", "src", "platform/windows"]
-private_include_dirs = ["src", "platform/windows"]
+include_dirs         = ["include", "src"]
+private_include_dirs = ["src"]
 
 [target.'cfg(all(os = "linux", not(env = "android")))'.runtime]
 libraries = ["pthread"]
@@ -38,14 +38,8 @@ libraries = ["pthread"]
 frameworks = ["CoreVideo"]
 
 [target.windows.build]
-sources = [
-    "platform/windows/frame_presenter.cpp",
-    "platform/windows/gpu_renderer.cpp",
-]
-defines = ["NOMINMAX", "WIN32_LEAN_AND_MEAN"]
-
-[target.windows.runtime]
-libraries = ["d3d11", "opengl32", "gdi32", "user32"]
+# The index builds compat.thorvg with its software rasterizer.
+defines = ["NOMINMAX", "WIN32_LEAN_AND_MEAN", "HUXERUI_LOTTIE_WINDOWS_CPU"]
 
 [target.'cfg(env = "android")'.build]
 sources = [
