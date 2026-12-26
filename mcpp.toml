@@ -15,7 +15,7 @@ namespace = "huxerui::lottie"
 resources = "resources"
 
 [dependencies]
-huxerui.huxerui = "0.9.6"
+huxerui.huxerui = "0.9.7"
 
 [dependencies.compat]
 thorvg = "1.1.3"
