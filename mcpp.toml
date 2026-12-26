@@ -1,7 +1,7 @@
 [package]
 namespace   = "huxerui"
 name        = "lottie"
-version     = "0.1.2"
+version     = "0.1.1"
 standard    = "c++23"
 description = "Lottie vector animation component for HuxerUI backed by ThorVG"
 license     = "MIT"
